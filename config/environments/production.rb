@@ -24,6 +24,9 @@ Rails.application.configure do
     "cache-control" => "public, max-age=#{Integer(1.year)}"
   }
 
+  # Register the PWA service worker. See config/application.rb.
+  config.x.service_worker = true
+
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.
   # config.asset_host = "http://assets.example.com"
 
