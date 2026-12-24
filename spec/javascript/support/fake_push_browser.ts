@@ -2,16 +2,20 @@ import { vi } from "vitest";
 
 const endpoint = "https://push.example.com/abc";
 const keys = { auth: "a", p256dh: "p" };
+const publicKey = "AQID-_8";
+const publicKeyBytes = [1, 2, 3, 251, 255];
 const url = "/push_subscription";
 const syncUrl = "/push_subscription/sync";
 
-function fakeSubscription(): {
+function fakeSubscription(keyBytes: number[]): {
   endpoint: string;
+  options: { applicationServerKey: ArrayBuffer };
   toJSON: () => object;
   unsubscribe: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
 } {
   return {
     endpoint,
+    options: { applicationServerKey: Uint8Array.from(keyBytes).buffer },
     toJSON: (): object => {
       return { endpoint, expirationTime: null, keys };
     },
@@ -33,6 +37,8 @@ interface BrowserOptions {
   // Whether the server has the current user's subscription turned on.
   active?: boolean;
   permission?: string;
+  // The public key the browser's subscription was made with.
+  subscribedKey?: number[];
   subscribed?: boolean;
 }
 
@@ -42,9 +48,12 @@ function fakePushManager(
 ): Browser["pushManager"] {
   const getSubscription = vi.fn<() => Promise<object | null>>()
     .mockResolvedValue(null);
+  const { options } = fakeSubscription(publicKeyBytes);
   const subscribe = vi.fn<(options: object) => Promise<object>>(async () => {
-    getSubscription.mockResolvedValue(subscription);
-    return Promise.resolve(subscription);
+    const renewed = { ...subscription, options };
+
+    getSubscription.mockResolvedValue(renewed);
+    return Promise.resolve(renewed);
   });
 
   if (subscribed) {
@@ -79,7 +88,9 @@ function fakeServer(active: boolean): Browser["fetchMock"] {
  */
 function stubBrowser(options: BrowserOptions = {}): Browser {
   const { permission = "default", subscribed = false } = options;
-  const subscription = fakeSubscription();
+  const subscription = fakeSubscription(
+    options.subscribedKey ?? publicKeyBytes,
+  );
   const pushManager = fakePushManager(subscription, subscribed);
   const requestPermission =
     vi.fn<() => Promise<string>>().mockResolvedValue("granted");
@@ -96,5 +107,13 @@ function stubBrowser(options: BrowserOptions = {}): Browser {
   return { fetchMock, pushManager, requestPermission, subscription };
 }
 
-export { endpoint, keys, stubBrowser, syncUrl, url };
+export {
+  endpoint,
+  keys,
+  publicKey,
+  publicKeyBytes,
+  stubBrowser,
+  syncUrl,
+  url,
+};
 export type { Browser, BrowserOptions };
